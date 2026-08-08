@@ -145,16 +145,21 @@ namespace AvaloniaEdit.TextMate
 
                 _documentSnapshot.Update(e);
 
-                if (startLine == 0)
+                if (startLine == endLine)
                 {
-                    SetInvalidRange(startLine, endLine);
-                    return;
+                    ForceTokenization(startLine, endLine);
                 }
-
-                // some grammars (JSON, csharp, ...)
-                // need to invalidate the previous line too
-
-                SetInvalidRange(startLine - 1, endLine);
+                else
+                {
+                    if (startLine == 0)
+                    {
+                        SetInvalidRange(startLine, endLine);
+                    }
+                    else
+                    {
+                        SetInvalidRange(startLine - 1, endLine);
+                    }
+                }
             }
             catch (Exception ex)
             {
