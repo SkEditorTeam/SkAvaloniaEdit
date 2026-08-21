@@ -172,6 +172,10 @@ namespace AvaloniaEdit.TextMate
             if (!_document.IsInUpdate)
             {
                 InvalidateLineRange(startLine, endLine);
+                if (endLine - startLine <= 100)
+                {
+                    ForceTokenization(startLine, endLine);
+                }
                 return;
             }
 
@@ -192,13 +196,13 @@ namespace AvaloniaEdit.TextMate
                 var range = _invalidRange.Value;
                 int startLine = Math.Clamp(range.StartLine, 0, _documentSnapshot.LineCount - 1);
                 int endLine = Math.Clamp(range.EndLine, 0, _documentSnapshot.LineCount - 1);
+
+                InvalidateLineRange(startLine, endLine);
                 
                 if (endLine - startLine <= 100)
                 {
                     ForceTokenization(startLine, endLine);
                 }
-                
-                InvalidateLineRange(startLine, endLine);
             }
             finally
             {
