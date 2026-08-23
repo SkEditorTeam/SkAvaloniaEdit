@@ -698,7 +698,11 @@ namespace AvaloniaEdit
                 }
             }
         } = DefaultLineHeightFactor;
-        
+
+        /// <summary>
+        /// Gets/Sets whether the line height is fixed (the same for all lines).
+        /// If false, the line height can be different, e.g. when using inline elements or using unicode characters with different heights.
+        /// </summary>
         [DefaultValue(false)]
         public bool FixedLineHeight
         {
