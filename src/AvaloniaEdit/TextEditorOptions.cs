@@ -698,5 +698,19 @@ namespace AvaloniaEdit
                 }
             }
         } = DefaultLineHeightFactor;
+        
+        [DefaultValue(false)]
+        public bool FixedLineHeight
+        {
+            get { return field; }
+            set
+            {
+                if (field != value)
+                {
+                    field = value;
+                    OnPropertyChanged(nameof(FixedLineHeight));
+                }
+            }
+        } = false;
     }
 }

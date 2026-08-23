@@ -1068,7 +1068,8 @@ namespace AvaloniaEdit.Rendering
             {
                 defaultTextRunProperties = defaultTextRunProperties,
                 textWrapping = _canHorizontallyScroll ? TextWrapping.NoWrap : TextWrapping.Wrap,
-                tabSize = Options.IndentationSize * WideSpaceWidth
+                tabSize = Options.IndentationSize * WideSpaceWidth,
+                lineHeight = Options.FixedLineHeight ? DefaultLineHeight : double.NaN
             };
         }
 
@@ -1244,7 +1245,7 @@ namespace AvaloniaEdit.Rendering
                             offset += span.Length;
                         }
 
-                        var lineHeight = Math.Max(textLine.Height, defaultLineHeight);
+                        var lineHeight = Options.FixedLineHeight ? defaultLineHeight : Math.Max(textLine.Height, defaultLineHeight);
                         pos = new Point(pos.X, pos.Y + lineHeight);
                     }
                 }

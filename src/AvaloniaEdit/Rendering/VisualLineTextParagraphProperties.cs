@@ -29,12 +29,13 @@ namespace AvaloniaEdit.Rendering
 		internal double tabSize;
 		internal double indent;
 		internal bool firstLineInParagraph;
-
+        internal double lineHeight = double.NaN;
+        
 		public override double DefaultIncrementalTab => tabSize;
 
 		public override FlowDirection FlowDirection => FlowDirection.LeftToRight;
 		public override TextAlignment TextAlignment => TextAlignment.Left;
-		public override double LineHeight => double.NaN;
+        public override double LineHeight => lineHeight;
 		public override bool FirstLineInParagraph => firstLineInParagraph;
 		public override TextRunProperties DefaultTextRunProperties => defaultTextRunProperties;
 

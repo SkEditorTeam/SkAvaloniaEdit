@@ -309,7 +309,12 @@ namespace AvaloniaEdit.Rendering
 
             Height = 0;
             foreach (var line in textLines)
-                Height += Math.Max(line.Height, defaultLineHeight);
+            {
+                if (TextView.Options.FixedLineHeight)
+                    Height += defaultLineHeight;
+                else
+                    Height += Math.Max(line.Height, defaultLineHeight);
+            }
         }
 
         /// <summary>
@@ -391,15 +396,23 @@ namespace AvaloniaEdit.Rendering
                 throw new ArgumentNullException(nameof(textLine));
 
             var defaultLineHeight = TextView.DefaultLineHeight;
+            var defaultTextHeight = TextView.DefaultTextHeight;
+            var defaultBaseline = TextView.DefaultBaseline;
+            var fixedHeight = TextView.Options.FixedLineHeight;
             var pos = VisualTop;
+            
+            double defaultPadding = (defaultLineHeight - defaultTextHeight) / 2;
+            
             foreach (var tl in TextLines)
             {
                 double textHeight = tl.Height;
-                double lineHeight = Math.Max(textHeight, defaultLineHeight);
+                double lineHeight = fixedHeight ? defaultLineHeight : Math.Max(textHeight, defaultLineHeight);
 
                 if (tl == textLine)
                 {
-                    double textOffset = (lineHeight - textHeight) / 2;
+                    double textOffset = fixedHeight 
+                        ? defaultPadding + (defaultBaseline - tl.Baseline) 
+                        : (lineHeight - textHeight) / 2;
 
                     switch (yPositionMode)
                     {
@@ -446,9 +459,11 @@ namespace AvaloniaEdit.Rendering
             const double epsilon = 0.0001;
             double pos = VisualTop;
             double defaultLineHeight = TextView.DefaultLineHeight;
+            bool fixedHeight = TextView.Options.FixedLineHeight;
+            
             foreach (var tl in TextLines)
             {
-                pos += Math.Max(tl.Height, defaultLineHeight);
+                pos += fixedHeight ? defaultLineHeight : Math.Max(tl.Height, defaultLineHeight);
                 if (visualTop + epsilon < pos)
                     return tl;
             }
@@ -825,13 +840,23 @@ namespace AvaloniaEdit.Rendering
         {
             double pos = 0;
             double defaultLineHeight = VisualLine.TextView.DefaultLineHeight;
+            double defaultTextHeight = VisualLine.TextView.DefaultTextHeight;
+            double defaultBaseline = VisualLine.TextView.DefaultBaseline;
+            bool fixedHeight = VisualLine.TextView.Options.FixedLineHeight;
             var textLines = VisualLine.TextLines;
+            
+            double defaultPadding = (defaultLineHeight - defaultTextHeight) / 2;
+            
             for (var i = 0; i < textLines.Count; i++)
             {
                 var textLine = textLines[i];
                 double textHeight = textLine.Height;
-                double lineHeight = Math.Max(textHeight, defaultLineHeight);
-                double textOffset = (lineHeight - textHeight) / 2;
+                double lineHeight = fixedHeight ? defaultLineHeight : Math.Max(textHeight, defaultLineHeight);
+                
+                double textOffset = fixedHeight 
+                    ? defaultPadding + (defaultBaseline - textLine.Baseline) 
+                    : (lineHeight - textHeight) / 2;
+                
                 textLine.Draw(context, new Point(0, pos + textOffset));
                 pos += lineHeight;
             }

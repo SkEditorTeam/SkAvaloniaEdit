@@ -196,7 +196,9 @@ namespace AvaloniaEdit.Rendering
 			for (int i = 0; i < visualLine.TextLines.Count; i++) {
 				TextLine line = visualLine.TextLines[i];
 				double y = visualLine.GetTextLineVisualYPosition(line, VisualYPosition.LineTop);
-                double lineHeight = Math.Max(line.Height, textView.DefaultLineHeight);
+                double lineHeight = textView.Options.FixedLineHeight 
+                    ? textView.DefaultLineHeight 
+                    : Math.Max(line.Height, textView.DefaultLineHeight);
 				int visualStartCol = visualLine.GetTextLineVisualStartColumn(line);
 				int visualEndCol = visualStartCol + line.Length;
 				if (line == lastTextLine)
