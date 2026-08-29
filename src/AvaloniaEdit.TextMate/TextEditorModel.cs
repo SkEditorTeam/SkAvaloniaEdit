@@ -1,6 +1,5 @@
 using System;
 using System.Threading;
-using Avalonia.Threading;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
 using TextMateSharp.Grammars;
@@ -145,21 +144,16 @@ namespace AvaloniaEdit.TextMate
 
                 _documentSnapshot.Update(e);
 
-                if (startLine == endLine)
+                if (startLine == 0)
                 {
-                    ForceTokenization(startLine, endLine);
+                    SetInvalidRange(startLine, endLine);
+                    return;
                 }
-                else
-                {
-                    if (startLine == 0)
-                    {
-                        SetInvalidRange(startLine, endLine);
-                    }
-                    else
-                    {
-                        SetInvalidRange(startLine - 1, endLine);
-                    }
-                }
+
+                // some grammars (JSON, csharp, ...)
+                // need to invalidate the previous line too
+
+                SetInvalidRange(startLine - 1, endLine);
             }
             catch (Exception ex)
             {
@@ -172,10 +166,6 @@ namespace AvaloniaEdit.TextMate
             if (!_document.IsInUpdate)
             {
                 InvalidateLineRange(startLine, endLine);
-                if (endLine - startLine <= 100)
-                {
-                    ForceTokenization(startLine, endLine);
-                }
                 return;
             }
 
@@ -196,26 +186,12 @@ namespace AvaloniaEdit.TextMate
                 var range = _invalidRange.Value;
                 int startLine = Math.Clamp(range.StartLine, 0, _documentSnapshot.LineCount - 1);
                 int endLine = Math.Clamp(range.EndLine, 0, _documentSnapshot.LineCount - 1);
-
                 InvalidateLineRange(startLine, endLine);
-                
-                if (endLine - startLine <= 100)
-                {
-                    ForceTokenization(startLine, endLine);
-                }
             }
             finally
             {
                 _invalidRange = null;
             }
-        }
-
-        internal void TokenizeViewPort()
-        {
-            // Post is fire-and-forget - avoids the Task allocation that
-            // InvokeAsync incurs. DispatcherPriority.Default is the default
-            // for Post, matching the original InvokeAsync behavior
-            Dispatcher.UIThread.Post(TokenizeViewPortCore, DispatcherPriority.Default);
         }
 
         /// <summary>
@@ -228,20 +204,38 @@ namespace AvaloniaEdit.TextMate
         /// tokenization. If the view is disposed or no visual lines are available, the method returns without
         /// performing any action. Any exceptions encountered during tokenization are passed to the configured exception
         /// handler, if one is set.</remarks>
-        internal void TokenizeViewPortCore()
+        internal void TokenizeViewPort()
         {
             if (Volatile.Read(ref _isDisposed))
                 return;
 
             try
             {
-                if (!_textView.VisualLinesValid ||
-                    _textView.VisualLines.Count == 0)
+                if (!_textView.VisualLinesValid || _textView.VisualLines.Count == 0)
+                {
+                    return;
+                }
+
+                int startLine = _textView.VisualLines[0].FirstDocumentLine.LineNumber - 1;
+                int endLine = _textView.VisualLines[^1].LastDocumentLine.LineNumber - 1;
+
+                bool needsTokenization = false;
+                for (int i = startLine; i <= endLine; i++)
+                {
+                    ModelLine modelLine = Get(i);
+                    if (modelLine is { IsInvalid: false, Tokens: not null })
+                    {
+                        continue;
+                    }
+
+                    needsTokenization = true;
+                    break;
+                }
+
+                if (!needsTokenization)
                     return;
 
-                ForceTokenization(
-                    _textView.VisualLines[0].FirstDocumentLine.LineNumber - 1,
-                    _textView.VisualLines[^1].LastDocumentLine.LineNumber - 1);
+                ForceTokenization(startLine, endLine);
             }
             catch (Exception ex)
             {

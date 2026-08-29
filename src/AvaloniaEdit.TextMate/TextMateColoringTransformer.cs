@@ -1,12 +1,11 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using Avalonia.Threading;
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Rendering;
-using System;
-using System.Buffers;
-using System.Collections.Generic;
-using System.Threading;
 using TextMateSharp.Grammars;
 using TextMateSharp.Model;
 using TextMateSharp.Themes;
@@ -29,7 +28,6 @@ namespace AvaloniaEdit.TextMate
         private readonly Action<Exception> _exceptionHandler;
 
         // These fields are only accessed under _lock so volatile is unnecessary
-        private bool _areVisualLinesValid;
         private int _firstVisibleLineIndex = -1;
         private int _lastVisibleLineIndex = -1;
 
@@ -81,7 +79,6 @@ namespace AvaloniaEdit.TextMate
             {
                 ThrowIfDisposed();
 
-                _areVisualLinesValid = false;
                 _document = document;
                 _model = model;
 
@@ -119,9 +116,9 @@ namespace AvaloniaEdit.TextMate
                     if (Volatile.Read(ref _isDisposed))
                         return;
 
-                    _areVisualLinesValid = true;
                     _firstVisibleLineIndex = _textView.VisualLines[0].FirstDocumentLine.LineNumber - 1;
-                    _lastVisibleLineIndex = _textView.VisualLines[_textView.VisualLines.Count - 1].LastDocumentLine.LineNumber - 1;
+                    _lastVisibleLineIndex =
+                        _textView.VisualLines[_textView.VisualLines.Count - 1].LastDocumentLine.LineNumber - 1;
                 }
             }
             catch (Exception ex)
@@ -256,17 +253,12 @@ namespace AvaloniaEdit.TextMate
         /// <param name="context">The context for text run construction, providing additional information required for rendering the line.</param>
         protected override void TransformLine(DocumentLine line, ITextRunConstructionContext context)
         {
-            // Rendering callback - silently return if disposed.
             if (Volatile.Read(ref _isDisposed))
                 return;
 
             try
             {
-                // Capture field snapshots under lock. The lock acquisition is brief -
-                // just 4 reference copies - and the lock is almost never contended
-                // (only the background tokenizer thread competes via ModelTokensChanged).
                 TMModel model;
-                TextDocument document;
                 Theme theme;
                 Dictionary<int, IBrush> brushes;
 
@@ -276,41 +268,78 @@ namespace AvaloniaEdit.TextMate
                         return;
 
                     model = _model;
-                    document = _document;
                     theme = _theme;
                     brushes = _brushes;
                 }
 
-                // All work below uses only captured locals - no mutable field reads
-                if (model == null || document == null || theme == null || brushes == null)
+                if (model == null || theme == null || brushes == null)
                     return;
 
                 int lineNumber = line.LineNumber;
-
                 var tokens = model.GetLineTokens(lineNumber - 1);
 
-                // If there are no tokens to process, avoid the overhead of GetLineTransformations
-                // (including its internal GetLineByNumber call)
                 if (tokens == null || tokens.Count == 0)
                     return;
 
-                var transformsInLine = ArrayPool<ForegroundTextTransformation>.Shared.Rent(tokens.Count);
+                int lineOffset = line.Offset;
+                int lineLength = line.Length;
 
-                try
+                for (int i = 0; i < tokens.Count; i++)
                 {
-                    GetLineTransformations(lineNumber, tokens, transformsInLine, model, document, theme, brushes);
+                    TMToken token = tokens[i];
+                    int startIndex = token.StartIndex;
+                    int endIndex = i + 1 < tokens.Count ? tokens[i + 1].StartIndex : lineLength;
 
-                    for (int i = 0; i < tokens.Count; i++)
+                    if (startIndex >= endIndex || token.Scopes == null || token.Scopes.Count == 0)
                     {
-                        if (transformsInLine[i] == null)
-                            continue;
-
-                        transformsInLine[i].Transform(this, line);
+                        continue;
                     }
-                }
-                finally
-                {
-                    ArrayPool<ForegroundTextTransformation>.Shared.Return(transformsInLine);
+
+                    int foreground = 0;
+                    int background = 0;
+                    FontStyle fontStyle = 0;
+
+                    foreach (ThemeTrieElementRule themeRule in theme.Match(token.Scopes))
+                    {
+                        if (foreground == 0 && themeRule.foreground > 0)
+                        {
+                            foreground = themeRule.foreground;
+                        }
+
+                        if (background == 0 && themeRule.background > 0)
+                        {
+                            background = themeRule.background;
+                        }
+
+                        if (fontStyle == 0 && themeRule.fontStyle > 0)
+                        {
+                            fontStyle = themeRule.fontStyle;
+                        }
+                    }
+
+                    brushes.TryGetValue(foreground, out IBrush foreBrush);
+                    brushes.TryGetValue(background, out IBrush backBrush);
+
+                    Avalonia.Media.FontStyle avaloniaFontStyle =
+                        fontStyle != FontStyle.NotSet && (fontStyle & FontStyle.Italic) != 0
+                            ? Avalonia.Media.FontStyle.Italic
+                            : Avalonia.Media.FontStyle.Normal;
+
+                    FontWeight avaloniaFontWeight = fontStyle != FontStyle.NotSet && (fontStyle & FontStyle.Bold) != 0
+                        ? FontWeight.Bold
+                        : FontWeight.Regular;
+
+                    bool isUnderline = fontStyle != FontStyle.NotSet && (fontStyle & FontStyle.Underline) != 0;
+
+                    SetTextStyle(
+                        line,
+                        startIndex,
+                        endIndex - startIndex,
+                        foreBrush,
+                        backBrush,
+                        avaloniaFontStyle,
+                        avaloniaFontWeight,
+                        isUnderline);
                 }
             }
             catch (Exception ex)
@@ -412,89 +441,38 @@ namespace AvaloniaEdit.TextMate
         /// <param name="e">An event object containing the ranges of lines in the model that have changed.</param>
         public void ModelTokensChanged(ModelTokensChangedEvent e)
         {
-            if (e.Ranges == null)
+            if (e.Ranges == null || Volatile.Read(ref _isDisposed))
                 return;
 
-            // Background callback - silently return if disposed
-            if (Volatile.Read(ref _isDisposed))
-                return;
-
-            // Capture a consistent snapshot under lock. ModelTokensChanged is called
-            // from the tokenizer's background thread, so every field read must be
-            // synchronized against UI-thread writes (SetModel, Dispose, etc.)
-            TMModel model;
-            TextDocument document;
-            bool areVisualLinesValid;
-            int firstVisibleLineIndex;
-            int lastVisibleLineIndex;
-
-            lock (_lock)
-            {
-                if (Volatile.Read(ref _isDisposed))
-                    return;
-
-                model = _model;
-                document = _document;
-                areVisualLinesValid = _areVisualLinesValid;
-                firstVisibleLineIndex = _firstVisibleLineIndex;
-                lastVisibleLineIndex = _lastVisibleLineIndex;
-            }
-
-            if (model == null || model.IsStopped)
-                return;
-
-            if (document == null)
-                return;
-
-            int firstChangedLineIndex = int.MaxValue;
-            int lastChangedLineIndex = -1;
+            int firstChanged = int.MaxValue;
+            int lastChanged = -1;
 
             foreach (var range in e.Ranges)
             {
-                firstChangedLineIndex = Math.Min(range.FromLineNumber - 1, firstChangedLineIndex);
-                lastChangedLineIndex = Math.Max(range.ToLineNumber - 1, lastChangedLineIndex);
+                firstChanged = Math.Min(range.FromLineNumber - 1, firstChanged);
+                lastChanged = Math.Max(range.ToLineNumber - 1, lastChanged);
             }
 
-            if (areVisualLinesValid)
-            {
-                bool changedLinesAreNotVisible =
-                    ((firstChangedLineIndex < firstVisibleLineIndex && lastChangedLineIndex < firstVisibleLineIndex) ||
-                    (firstChangedLineIndex > lastVisibleLineIndex && lastChangedLineIndex > lastVisibleLineIndex));
-
-                if (changedLinesAreNotVisible)
-                    return;
-            }
-
-            // The lambda captures only locals - no mutable field reads at dispatch time.
-            // This eliminates the race between the Post() call (background thread) and
-            // the lambda execution (UI thread), where SetModel or Dispose could have
-            // nulled _document or changed the visible line range.
             Dispatcher.UIThread.Post(() =>
             {
-                // Guard against disposal that occurred between Post() and execution
                 if (Volatile.Read(ref _isDisposed))
                     return;
 
-                int firstLineIndexToRedraw = Math.Max(firstChangedLineIndex, firstVisibleLineIndex);
-                int lastLineIndexToRedrawLine = Math.Min(lastChangedLineIndex, lastVisibleLineIndex);
-
-                int totalLines = document.Lines.Count - 1;
-
-                firstLineIndexToRedraw = Clamp(firstLineIndexToRedraw, 0, totalLines);
-                lastLineIndexToRedrawLine = Clamp(lastLineIndexToRedrawLine, 0, totalLines);
-
-                if (!areVisualLinesValid || lastLineIndexToRedrawLine < firstLineIndexToRedraw)
+                if (!_textView.VisualLinesValid || _textView.VisualLines.Count == 0)
                 {
                     _textView.Redraw();
                     return;
                 }
 
-                DocumentLine firstLineToRedraw = document.Lines[firstLineIndexToRedraw];
-                DocumentLine lastLineToRedraw = document.Lines[lastLineIndexToRedrawLine];
+                int visibleStart = _textView.VisualLines[0].FirstDocumentLine.LineNumber - 1;
+                int visibleEnd = _textView.VisualLines[^1].LastDocumentLine.LineNumber - 1;
 
-                _textView.Redraw(
-                    firstLineToRedraw.Offset,
-                    (lastLineToRedraw.Offset + lastLineToRedraw.TotalLength) - firstLineToRedraw.Offset);
+                if (lastChanged < visibleStart || firstChanged > visibleEnd)
+                {
+                    return;
+                }
+
+                _textView.Redraw();
             });
         }
 
@@ -524,7 +502,8 @@ namespace AvaloniaEdit.TextMate
         {
             if (color.Length == 9)
             {
-                Span<char> normalizedColor = stackalloc char[] { '#', color[7], color[8], color[1], color[2], color[3], color[4], color[5], color[6] };
+                Span<char> normalizedColor = stackalloc char[]
+                    { '#', color[7], color[8], color[1], color[2], color[3], color[4], color[5], color[6] };
 
                 return normalizedColor.ToString();
             }
