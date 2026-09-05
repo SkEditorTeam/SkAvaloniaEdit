@@ -17,7 +17,9 @@
 // DEALINGS IN THE SOFTWARE.
 
 using System;
+using System.Collections.Generic;
 using System.Linq;
+using Avalonia;
 using Avalonia.Media;
 using Avalonia.Media.Immutable;
 using AvaloniaEdit.Document;
@@ -31,6 +33,14 @@ namespace AvaloniaEdit.Snippets
     /// </summary>
     public class SnippetReplaceableTextElement : SnippetTextElement
     {
+        public static IBrush ActiveBackgroundBrush { get; set; } =
+            new ImmutableSolidColorBrush(Color.Parse("#336587FF"));
+
+        public static Pen ActiveBorderPen { get; set; } =
+            new(new ImmutableSolidColorBrush(Color.Parse("#6587FF")), 1.5);
+
+        public static double ActiveCornerRadius { get; set; } = 4.0;
+
         /// <inheritdoc/>
         public override void Insert(InsertionContext context)
         {
@@ -170,21 +180,6 @@ namespace AvaloniaEdit.Snippets
 
         private sealed class Renderer : IBackgroundRenderer
         {
-            private static readonly IBrush BackgroundBrush = CreateBackgroundBrush();
-            private static readonly Pen ActiveBorderPen = CreateBorderPen();
-
-            private static IBrush CreateBackgroundBrush()
-            {
-				var b = new ImmutableSolidColorBrush(Colors.LimeGreen, 0.4);
-                return b;
-            }
-
-            private static Pen CreateBorderPen()
-            {
-                var p = new Pen(Brushes.Black, dashStyle: DashStyle.Dot);
-                return p;
-            }
-
             internal ReplaceableActiveElement Element;
 
             public KnownLayer Layer { get; set; }
@@ -192,41 +187,55 @@ namespace AvaloniaEdit.Snippets
             public void Draw(TextView textView, DrawingContext drawingContext)
             {
                 var s = Element.Segment;
-                if (s != null)
+                if (s == null)
                 {
-                    var geoBuilder = new BackgroundGeometryBuilder
-                    {
-                        AlignToWholePixels = true,
-                        BorderThickness = ActiveBorderPen?.Thickness ?? 0
-                    };
+                    return;
+                }
+
+                IEnumerable<Rect> rects = BackgroundGeometryBuilder.GetRectsForSegment(textView, s);
+                IList<Rect> rectList = rects as IList<Rect> ?? rects.ToList();
+                if (rectList.Count == 0)
+                {
+                    return;
+                }
+
+                double lineHeight = rectList[0].Height;
+                double verticalPadding = Math.Max(1.0, Math.Round(lineHeight * 0.10));
+                double cornerRadius = Math.Max(2.0, Math.Round(lineHeight * 0.15));
+
+                foreach (Rect rect in rectList)
+                {
+                    Rect deflatedRect = new(
+                        rect.X,
+                        rect.Y + verticalPadding,
+                        rect.Width,
+                        Math.Max(1, rect.Height - (verticalPadding * 2))
+                    );
+
                     if (Layer == KnownLayer.Background)
                     {
-                        geoBuilder.AddSegment(textView, s);
-                        var geometry = geoBuilder.CreateGeometry(); 
-                        if(geometry != null)
+                        if (SnippetReplaceableTextElement.ActiveBackgroundBrush != null)
                         {
-                            drawingContext.DrawGeometry(BackgroundBrush, null, geometry);
+                            drawingContext.DrawRectangle(
+                                SnippetReplaceableTextElement.ActiveBackgroundBrush,
+                                null,
+                                deflatedRect,
+                                cornerRadius,
+                                cornerRadius
+                            );
                         }
                     }
                     else
                     {
-                        // draw foreground only if active
-                        if (Element._isCaretInside)
+                        if (Element._isCaretInside && SnippetReplaceableTextElement.ActiveBorderPen != null)
                         {
-                            geoBuilder.AddSegment(textView, s);
-                            foreach (var boundElement in Element._context.ActiveElements.OfType<BoundActiveElement>())
-                            {
-                                if (boundElement.TargetElement == Element)
-                                {
-                                    geoBuilder.AddSegment(textView, boundElement.Segment);
-                                    geoBuilder.CloseFigure();
-                                }
-                            }
-                            var geometry = geoBuilder.CreateGeometry(); 
-                            if(geometry != null)
-                            {
-                                drawingContext.DrawGeometry(null, ActiveBorderPen, geometry);
-                            }
+                            drawingContext.DrawRectangle(
+                                null,
+                                SnippetReplaceableTextElement.ActiveBorderPen,
+                                deflatedRect,
+                                cornerRadius,
+                                cornerRadius
+                            );
                         }
                     }
                 }
