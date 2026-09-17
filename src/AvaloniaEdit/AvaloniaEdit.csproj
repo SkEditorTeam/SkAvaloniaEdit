@@ -2,7 +2,7 @@
 
     <PropertyGroup>
         <TargetFramework>net10.0</TargetFramework>
-        <WarningsNotAsErrors>0612,0618</WarningsNotAsErrors>
+        <WarningsNotAsErrors>0612,0618,NU1902</WarningsNotAsErrors>
         <PackageId>SkAvaloniaEdit</PackageId>
         <PackageDescription>Fork of AvaloniaEdit created for SkEditor</PackageDescription>
         <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
