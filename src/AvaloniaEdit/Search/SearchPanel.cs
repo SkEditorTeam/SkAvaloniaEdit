@@ -24,7 +24,6 @@ using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Media;
-
 using AvaloniaEdit.Document;
 using AvaloniaEdit.Editing;
 using AvaloniaEdit.Rendering;
@@ -124,6 +123,50 @@ namespace AvaloniaEdit.Search
         {
             get => GetValue(ReplacePatternProperty);
             set => SetValue(ReplacePatternProperty, value);
+        }
+
+        public static readonly StyledProperty<string> NoMatchesFoundTextProperty =
+            AvaloniaProperty.Register<SearchPanel, string>(
+                nameof(NoMatchesFoundText),
+                SR.SearchNoMatchesFoundText);
+
+        public static readonly StyledProperty<string> MatchesFoundFormatProperty =
+            AvaloniaProperty.Register<SearchPanel, string>(
+                nameof(MatchesFoundFormat),
+                SR.SearchXMatches);
+
+        public static readonly StyledProperty<string> SingleMatchTextProperty =
+            AvaloniaProperty.Register<SearchPanel, string>(
+                nameof(SingleMatchText),
+                SR.Search1Match);
+
+        public static readonly StyledProperty<string> MatchOfFormatProperty =
+            AvaloniaProperty.Register<SearchPanel, string>(
+                nameof(MatchOfFormat),
+                SR.SearchXOfY);
+
+        public string NoMatchesFoundText
+        {
+            get => GetValue(NoMatchesFoundTextProperty);
+            set => SetValue(NoMatchesFoundTextProperty, value);
+        }
+
+        public string MatchesFoundFormat
+        {
+            get => GetValue(MatchesFoundFormatProperty);
+            set => SetValue(MatchesFoundFormatProperty, value);
+        }
+
+        public string SingleMatchText
+        {
+            get => GetValue(SingleMatchTextProperty);
+            set => SetValue(SingleMatchTextProperty, value);
+        }
+
+        public string MatchOfFormat
+        {
+            get => GetValue(MatchOfFormatProperty);
+            set => SetValue(MatchOfFormatProperty, value);
         }
 
         #endregion
@@ -495,7 +538,7 @@ namespace AvaloniaEdit.Search
 
             if (!_renderer.CurrentResults.Any())
             {
-                _messageViewContent.Text = SR.SearchNoMatchesFoundText;
+                _messageViewContent.Text = NoMatchesFoundText;
             }
             else
             {
@@ -503,17 +546,17 @@ namespace AvaloniaEdit.Search
                 {
                     if (_renderer.CurrentResults.Count == 1)
                     {
-                        _messageViewContent.Text = SR.Search1Match;
+                        _messageViewContent.Text = SingleMatchText;
                     }
                     else
                     {
-                        _messageViewContent.Text = string.Format(SR.SearchXMatches,
+                        _messageViewContent.Text = string.Format(MatchesFoundFormat,
                             _renderer.CurrentResults.Count);                        
                     }
                 }
                 else
                 {
-                    _messageViewContent.Text = string.Format(SR.SearchXOfY,
+                    _messageViewContent.Text = string.Format(MatchOfFormat,
                         _currentSearchResultIndex + 1,
                         _renderer.CurrentResults.Count);
                 }
