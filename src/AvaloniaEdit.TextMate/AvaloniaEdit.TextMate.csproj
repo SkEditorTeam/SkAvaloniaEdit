@@ -5,16 +5,17 @@
         <WarningsNotAsErrors>NU1902</WarningsNotAsErrors>
         <PackageId>SkAvaloniaEdit.TextMate</PackageId>
         <PackageDescription>TextMate integration for AvaloniaEdit.</PackageDescription>
-        <Version>12.0.0-rc5</Version>
     </PropertyGroup>
 
-    <ItemGroup>
-        <ProjectReference Include="..\AvaloniaEdit\AvaloniaEdit.csproj"/>
-    </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\AvaloniaEdit\AvaloniaEdit.csproj" />
+  </ItemGroup>
 
-    <ItemGroup>
-        <PackageReference Include="Avalonia"/>
-        <PackageReference Include="TextMateSharp"/>
-        <PackageReference Include="TextMateSharp.Grammars"/>
-    </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="TextMateSharp" />
+    <PackageReference Include="TextMateSharp.Grammars" />
+  </ItemGroup>
+
+  <Import Project="$(RepositoryTargetsRoot)/PackEnable.targets" />
 </Project>

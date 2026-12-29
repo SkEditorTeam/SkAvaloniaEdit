@@ -193,7 +193,7 @@ namespace AvaloniaEdit.Editing
                 {
                     TextArea.Caret.Position = new TextViewPosition(TextArea.Document.GetLocation(offset), visualColumn) { IsAtEndOfLine = isAtEndOfLine };
                     TextArea.Caret.DesiredXPos = double.NaN;
-                    if (TextArea.ReadOnlySectionProvider.CanInsert(offset))
+                    if (TextArea.CanInsert(offset))
                     {
                         if ((e.DragEffects & DragDropEffects.Move) == DragDropEffects.Move
                             && (e.KeyModifiers & KeyModifiers.Control) != KeyModifiers.Control)
@@ -771,7 +771,7 @@ namespace AvaloniaEdit.Editing
                     TextArea.Caret.Offset = newWord.Offset < _startWord.Offset ? newWord.Offset : Math.Max(newWord.EndOffset, _startWord.EndOffset);
                 }
             }
-            TextArea.Caret.BringCaretToView(5.0);
+            TextArea.Caret.BringCaretToView();
         }
         #endregion
 
